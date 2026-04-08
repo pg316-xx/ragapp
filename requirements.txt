@@ -1,0 +1,12 @@
+langchain
+langchain-community
+langchain-groq
+supabase
+python-dotenv
+nltk
+pypdf
+docx2txt
+scikit-learn
+numpy
+huggingface_hub
+requests
