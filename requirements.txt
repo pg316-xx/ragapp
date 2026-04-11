@@ -18,3 +18,4 @@ linkify-it-py
 markdown-it-py
 mdit-py-plugins
 pyyaml
+gunicorn
