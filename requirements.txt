@@ -1,5 +1,6 @@
 langchain
 langchain-community
+langchain-huggingface
 langchain-groq
 supabase
 python-dotenv
@@ -13,3 +14,7 @@ requests
 fastapi
 uvicorn
 python-multipart
+linkify-it-py
+markdown-it-py
+mdit-py-plugins
+pyyaml
