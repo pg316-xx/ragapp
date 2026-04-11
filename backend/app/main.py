@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+import os
 
 print("--- BACKEND STARTING UP ---")
 try:
@@ -16,9 +17,13 @@ app = FastAPI(
 )
 
 # Enable CORS for frontend integration
+# For production, set ALLOWED_ORIGINS in Render (e.g. https://your-app.vercel.app)
+origins_str = os.getenv("ALLOWED_ORIGINS", "*")
+origins = [o.strip() for o in origins_str.split(",")]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"], # Allow all origins for development
+    allow_origins=origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
