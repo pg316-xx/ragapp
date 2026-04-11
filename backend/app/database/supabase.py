@@ -1,14 +1,15 @@
 import os
-from dotenv import load_dotenv
-from supabase import create_client, Client
+from supabase import create_client
 
-load_dotenv()
+class Config:
+    def __init__(self):
+        self.supabase_url = os.getenv("SUPABASE_URL")
+        self.supabase_key = os.getenv("SUPABASE_KEY")
 
-supabase_url = os.getenv("SUPABASE_URL")
-supabase_key = os.getenv("SUPABASE_KEY")
+        if not self.supabase_url or not self.supabase_key:
+            print("⚠️ Missing Supabase config")
 
-if not supabase_url or not supabase_key:
-    raise ValueError("SUPABASE_URL or SUPABASE_KEY is missing from .env")
-
-# Single global client instance
-supabase: Client = create_client(supabase_url, supabase_key)
+        self.supabase = create_client(
+            self.supabase_url,
+            self.supabase_key
+        )
