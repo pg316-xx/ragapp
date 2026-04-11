@@ -10,3 +10,6 @@ scikit-learn
 numpy
 huggingface_hub
 requests
+fastapi
+uvicorn
+python-multipart

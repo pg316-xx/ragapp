@@ -3,16 +3,17 @@ from dotenv import load_dotenv
 from langchain_groq import ChatGroq
 from langchain_huggingface import HuggingFaceEndpointEmbeddings
 from supabase import create_client, Client
-from langchain_core.prompts import PromptTemplate
+from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain_core.runnables import RunnablePassthrough
 from langchain_core.output_parsers import StrOutputParser
+from langchain_core.messages import HumanMessage, AIMessage
 
 # Load environment variables
 load_dotenv()
 
 class UniversalRAGModel:
     """
-    A context-grounded RAG model wrapper using Supabase Vector Store.
+    A context-grounded RAG model wrapper with memory using Supabase Vector Store.
     """
     def __init__(self, model_name="llama-3.1-8b-instant"):
         self.supabase_url = os.getenv("SUPABASE_URL")
@@ -41,53 +42,48 @@ class UniversalRAGModel:
             model=model_name,
             temperature=0,
             max_tokens=2048,
-            timeout=None,
-            max_retries=2,
             api_key=os.getenv("GROQ_API_KEY")
         )
         
-        # Professional grounding prompt
-        self.prompt = PromptTemplate.from_template("""
-You are a helpful and precise assistant. Answer the question based ONLY on the provided context.
-
+        # In-memory chat history
+        self.history = []
+        
+        # Professional grounding prompt with history support
+        self.prompt = ChatPromptTemplate.from_messages([
+            ("system", """You are a helpful and precise assistant. Answer the question based ONLY on the provided context.
 If the answer is not contained in the context, say: "I don't have enough information in the context to answer that."
 
 Context:
-{context}
-
-Question:
-{question}
-
-Instructions:
-1. Provide a direct, comprehensive answer.
-2. Maintain a professional tone.
-3. Structure your response clearly using bullet points if helpful.
-
-Answer:
-""")
+{context}"""),
+            MessagesPlaceholder(variable_name="chat_history"),
+            ("human", "{question}"),
+        ])
         
         # RAG pipeline chain
-        # Note: We use a custom function for context since we're using RPC
         self.chain = (
-            {"context": self.retrieve_context, "question": RunnablePassthrough()}
-            | self.prompt | self.llm | StrOutputParser()
+            {
+                "context": lambda x: self.retrieve_context(x["question"], x["user_id"]),
+                "chat_history": lambda x: x["chat_history"],
+                "question": lambda x: x["question"]
+            }
+            | self.prompt 
+            | self.llm 
+            | StrOutputParser()
         )
 
-    def retrieve_context(self, question: str):
-        """Custom retrieval using Supabase RPC."""
-        print(f"Searching for context in Supabase...")
+    def retrieve_context(self, question: str, user_id: str):
+        """Custom retrieval using Supabase RPC filtered by user_id."""
+        print(f"Searching for context in Supabase for user {user_id}...")
         query_embedding = self.embeddings.embed_query(question)
         
-        # Call the 'match_documents' RPC function
-        # This matches the user's logic: ORDER BY embedding <-> query_vector LIMIT 3
-        # Note: we use 'match_documents' which you must create in your Supabase SQL Editor
         try:
             response = self.supabase.rpc(
                 "match_documents",
                 {
                     "query_embedding": query_embedding,
-                    "match_threshold": 0.0, # Adjust as needed
-                    "match_count": 3
+                    "match_threshold": 0.0,
+                    "match_count": 3,
+                    "p_user_id": user_id # Critical: isolation check
                 }
             ).execute()
             
@@ -97,19 +93,41 @@ Answer:
             print(f"Warning: Retrieval failed: {e}")
             return ""
 
-    def query(self, question):
-        """Perform a context-grounded query."""
+    def query(self, question: str, user_id: str):
+        """Perform a context-grounded query for a specific user."""
         try:
-            return self.chain.invoke(question)
+            # Invoke chain with current history and user context
+            response = self.chain.invoke({
+                "question": question,
+                "chat_history": self.history,
+                "user_id": user_id
+            })
+            
+            # Update history
+            self.history.append(HumanMessage(content=question))
+            self.history.append(AIMessage(content=response))
+            
+            # Keep history manageable (last 10 messages)
+            if len(self.history) > 10:
+                self.history = self.history[-10:]
+                
+            return response
         except Exception as e:
             return f"An error occurred during the query: {e}"
 
 if __name__ == "__main__":
-    # Quick test
     import sys
+    # Direct usage test
     if len(sys.argv) > 1:
         model = UniversalRAGModel()
         print("-" * 50)
         print(f"User Query: {sys.argv[1]}")
         print(model.query(sys.argv[1]))
         print("-" * 50)
+    else:
+        # Simple loop for manual testing
+        model = UniversalRAGModel()
+        while True:
+            q = input("\nAsk something (or 'exit'): ")
+            if q.lower() in ['exit', 'quit']: break
+            print(f"\nAI: {model.query(q)}")

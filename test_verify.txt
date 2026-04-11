@@ -1,0 +1,4 @@
+This is a secret test document for verifying the RAG system.
+The secret code word is "ANTIGRAVITY-2026".
+The favorite fruit of this document is Blueberries.
+This document is stored in both the Supabase database and the 'files' bucket.

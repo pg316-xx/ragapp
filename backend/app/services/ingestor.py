@@ -103,70 +103,79 @@ class SupabaseIngestor:
         chunks.append(" ".join(current_chunk))
         return chunks
 
-    def ingest_file(self, file_path):
-        """Processes and uploads a file to Supabase."""
+    def _upload_to_bucket(self, file_path, user_id, bucket_name="files"):
+        """Uploads the raw file to a user-specific folder in the bucket."""
+        file_name = os.path.basename(file_path)
+        # Store files as: files/{user_id}/{file_name}
+        storage_path = f"{user_id}/{file_name}"
+        
+        try:
+            with open(file_path, 'rb') as f:
+                print(f"Uploading to bucket: {bucket_name}/{storage_path}...")
+                self.supabase.storage.from_(bucket_name).upload(
+                    path=storage_path,
+                    file=f,
+                    file_options={"upsert": "true"}
+                )
+                return f"{bucket_name}/{storage_path}"
+        except Exception as e:
+            print(f"Warning: Failed to upload file to bucket: {e}")
+            return None
+
+    def ingest_file(self, file_path, user_id):
+        """Processes and uploads a file for a specific user."""
         if not os.path.exists(file_path):
             raise FileNotFoundError(f"File not found: {file_path}")
 
+        # 1. Upload to user-specific storage path
+        storage_ref = self._upload_to_bucket(file_path, user_id)
+
+        # 2. Extract text and chunk
         print(f"Loading '{file_path}'...")
         docs = self.load_document(file_path)
         full_text = "\n".join([d.page_content for d in docs])
         
-        print(f"Creating semantic chunks for '{os.path.basename(file_path)}'...")
         chunks = self.semantic_chunking(full_text)
-        
         if not chunks:
-            print("No chunks created. Skipping upload.")
             return
 
-        print(f"Generating embeddings for {len(chunks)} chunks...")
+        # 3. Generate embeddings
         embeddings = self.embeddings.embed_documents(chunks)
         
-        print(f"Uploading {len(chunks)} chunks to Supabase...")
+        # 4. Prepare database records with user_id
+        print(f"Uploading to 'documents' table for user: {user_id}...")
         data = []
         for content, embedding in zip(chunks, embeddings):
-            # Ensure embedding is a list of floats
             if hasattr(embedding, "tolist"):
                 embedding = embedding.tolist()
             
             data.append({
+                "user_id": user_id, # Link to the user
                 "content": content,
                 "embedding": embedding,
-                "metadata": {"source": os.path.basename(file_path)}
+                "metadata": {
+                    "source": os.path.basename(file_path),
+                    "storage_path": storage_ref 
+                }
             })
         
-        if data:
-            print(f"Sample data record (first chunk):")
-            print(f"- Content preview: {data[0]['content'][:50]}...")
-            print(f"- Embedding type: {type(data[0]['embedding'])}")
-            if isinstance(data[0]['embedding'], list):
-                print(f"- Embedding length: {len(data[0]['embedding'])}")
-                if len(data[0]['embedding']) > 0:
-                    print(f"- First 3 values: {data[0]['embedding'][:3]}")
-        
         try:
-            # Batch insert to Supabase
-            print("Executing Supabase insert...")
-            response = self.supabase.table("documents").insert(data).execute()
-            print(f"Successfully ingested '{file_path}' into Supabase 'documents' table.")
+            self.supabase.table("documents").insert(data).execute()
+            print(f"Successfully ingested for user {user_id}!")
         except Exception as e:
             print(f"Supabase Insert Error: {e}")
-            # If it's a JSON adapter error, it might be the embedding format
-            if "JSON adapter error" in str(e):
-                print("Hint: This might be due to the 'embedding' column type. Ensure 'pgvector' is enabled and the column is type 'vector'.")
-            traceback.print_exc()
             raise e
 
 if __name__ == "__main__":
     import sys
-    # Direct usage test
+    # Usage: python ingestor.py <file_path> <user_id>
     if len(sys.argv) > 1:
         path = sys.argv[1]
+        user_id = sys.argv[2] if len(sys.argv) > 2 else "00000000-0000-0000-0000-000000000000"
         try:
             ingestor = SupabaseIngestor()
-            ingestor.ingest_file(path)
+            ingestor.ingest_file(path, user_id)
         except Exception as e:
             print(f"\nCaught Top-Level Error: {e}")
-            traceback.print_exc()
     else:
-        print("Usage: python ingestor.py <file_path>")
+        print("Usage: python ingestor.py <file_path> [user_id]")
