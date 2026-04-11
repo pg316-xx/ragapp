@@ -17,9 +17,10 @@ app = FastAPI(
 )
 
 # Enable CORS for frontend integration
-# For production, set ALLOWED_ORIGINS in Render (e.g. https://your-app.vercel.app)
-origins_str = os.getenv("ALLOWED_ORIGINS", "*")
-origins = [o.strip() for o in origins_str.split(",")]
+origins = [
+    "https://rag-frontend-mej6.onrender.com",
+    "http://localhost:3000"
+]
 
 app.add_middleware(
     CORSMiddleware,
