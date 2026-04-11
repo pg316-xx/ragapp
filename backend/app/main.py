@@ -1,6 +1,13 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
-from .api import login, uplode, chatbot, notes
+
+print("--- BACKEND STARTING UP ---")
+try:
+    from .api import login, uplode, chatbot, notes
+    print("✅ API Routers imported successfully")
+except Exception as e:
+    print(f"❌ Error importing API routers: {e}")
+    raise e
 
 app = FastAPI(
     title="Multi-User RAG Backend",

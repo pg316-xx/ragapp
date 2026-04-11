@@ -1,25 +1,19 @@
 import os
-from supabase import create_client
+from dotenv import load_dotenv
+from supabase import create_client, Client
 
-class Config:
-    def __init__(self):
-        self.supabase_url = os.getenv("SUPABASE_URL")
-        self.supabase_key = os.getenv("SUPABASE_KEY")
+# Load local .env if it exists (for local testing)
+load_dotenv()
 
-        if not self.supabase_url or not self.supabase_key:
-            print("⚠️ Missing Supabase config")
+supabase_url = os.getenv("SUPABASE_URL")
+supabase_key = os.getenv("SUPABASE_KEY")
 
-
-        self.supabase = create_client(
-            self.supabase_url,
-            self.supabase_key
-        )
-
+# Check if we have the required credentials
 if not supabase_url or not supabase_key:
-    print("CRITICAL: SUPABASE_URL or SUPABASE_KEY is missing from environment variables.")
-    # We set it to None and handle it when used, or create a mock
+    # On Render, these must be set in the Environment tab
+    print("CRITICAL WARNING: SUPABASE_URL or SUPABASE_KEY is missing from environment variables.")
     supabase = None
 else:
-    # Single global client instance
+    # Single global client instance used by the whole app
+    print("Initializing global Supabase client...")
     supabase: Client = create_client(supabase_url, supabase_key)
-
