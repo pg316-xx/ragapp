@@ -25,7 +25,12 @@ async def login(data: AuthData):
 
 @router.post("/signup")
 async def signup(data: AuthData):
-    """Create a new user account
+    """Create a new user account"""
+    try:
+        response = supabase.auth.sign_up({
+            "email": data.email,
+            "password": data.password
+        })
         return {"message": "Signup successful. Please verify your email.", "user": response.user}
     except Exception as e:
         raise HTTPException(status_code=400, detail=str(e))
