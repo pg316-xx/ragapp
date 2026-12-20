@@ -2,7 +2,7 @@
 import { useState, useEffect } from "react";
 import { apiRequest } from "@/lib/api";
 
-export default function NotesPage() {
+export default he he he function hi hello  NotesPage() {
   const [files, setFiles] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
